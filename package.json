@@ -7,7 +7,7 @@
     "start": "node server.js",
     "dev": "nodemon server.js"
   },
-  "engines": { "node": "20.x" },
+  "engines": { "node": "26.x" },
   "dependencies": {
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
