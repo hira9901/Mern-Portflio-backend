@@ -1,60 +1,39 @@
-require('dotenv').config();
-const express = require('express');
+const router = require('express').Router();
 const mongoose = require('mongoose');
+const Message = require('../models/Message');
 
-const app = express();
+const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const clean = (v) => (typeof v === 'string' ? v.trim() : '');
 
-// ---- CORS (must be first) ----
-const allowedOrigins = [
-  'https://mern-portfolio-frontend-uec9.vercel.app',
-  'http://localhost:5173',
-  'http://localhost:3000',
-];
-
-app.use((req, res, next) => {
-  const origin = req.headers.origin;
-  if (allowedOrigins.includes(origin)) {
-    res.setHeader('Access-Control-Allow-Origin', origin);
-    res.setHeader('Vary', 'Origin');
+function handleError(err, res) {
+  if (err.name === 'ValidationError') {
+    return res.status(400).json({ success: false, message: 'Please check your details and try again.' });
   }
-  res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
-  if (req.method === 'OPTIONS') {
-    return res.status(200).end();
-  }
-  next();
-});
-
-app.use(express.json());
-
-// ---- Database (cached so it works on Vercel serverless) ----
-let isConnected = false;
-async function connectDB() {
-  if (isConnected || mongoose.connection.readyState === 1) return;
-  await mongoose.connect(process.env.MONGO_URI);
-  isConnected = true;
-  console.log('MongoDB connected');
+  console.error(err);
+  return res.status(500).json({ success: false, message: 'Server error. Please try again.' });
 }
 
-app.use(async (req, res, next) => {
+// GET /api/health -> check that the database is connected
+router.get('/health', (req, res) => {
+  res.json({ success: true, db: mongoose.connection.readyState === 1 ? 'connected' : 'not connected' });
+});
+
+// POST /api/contact -> saves a contact message in the "messages" collection
+router.post('/contact', async (req, res) => {
   try {
-    await connectDB();
-    next();
+    const name = clean(req.body?.name).slice(0, 100);
+    const email = clean(req.body?.email).toLowerCase().slice(0, 150);
+    const message = clean(req.body?.message).slice(0, 2000);
+
+    if (!name || !message || !emailRe.test(email)) {
+      return res.status(400).json({ success: false, message: 'Please enter your name, a valid email and a message.' });
+    }
+
+    await Message.create({ name, email, message });
+    res.status(201).json({ success: true, message: 'Thanks! Your message was sent.' });
   } catch (err) {
-    console.error('DB connection error:', err);
-    res.status(500).json({ success: false, message: 'Database connection failed.' });
+    handleError(err, res);
   }
 });
 
-// ---- Routes ----
-app.get('/', (req, res) => res.json({ success: true, message: 'API is running' }));
-app.use('/api', require('./routes/contact')); // change to your routes file name if different
-
-// ---- Local development only ----
-if (require.main === module) {
-  const PORT = process.env.PORT || 5000;
-  app.listen(PORT, () => console.log(`Server running on port ${PORT}`));
-}
-
-// ---- Required for Vercel ----
-module.exports = app;
+module.exports = router;

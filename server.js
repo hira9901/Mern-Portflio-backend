@@ -5,12 +5,24 @@ const mongoose = require('mongoose');
 
 const app = express();
 
-// Allow only your frontend(s). If CLIENT_URL is empty, all origins are allowed.
-const origins = (process.env.CLIENT_URL || '')
-  .split(',')
+// Allowed frontends. Reads CLIENT_URL (comma separated) plus safe defaults.
+const origins = [
+  'https://mern-portfolio-frontend-uec9.vercel.app',
+  'http://localhost:5173',
+  'http://localhost:3000',
+  ...(process.env.CLIENT_URL || '').split(','),
+]
   .map((s) => s.trim().replace(/\/$/, ''))
   .filter(Boolean);
-app.use(cors({ origin: origins.length ? origins : true }));
+
+const corsOptions = {
+  origin: origins,
+  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization'],
+};
+
+app.use(cors(corsOptions));
+app.options('*', cors(corsOptions)); // answer preflight requests
 app.use(express.json({ limit: '50kb' }));
 
 // Cached MongoDB connection (needed so it works on Vercel serverless)
